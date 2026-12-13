@@ -120,6 +120,14 @@ fn load<T: serde::de::DeserializeOwned>(root: &Path, path: &Path) -> Result<T> {
         4 * 1024 * 1024,
     )?)?)
 }
+/// Automated checks the bundled MISRA C:2012 profile maps to one guideline.
+pub fn c2012_checks(rule_id: &str) -> Vec<String> {
+    serde_yaml::from_str::<Profile>(include_str!("../profiles/misra-c-2012.yaml"))
+        .ok()
+        .and_then(|p| p.rules.into_iter().find(|r| r.rule_id == rule_id))
+        .map(|r| r.automated_checks)
+        .unwrap_or_default()
+}
 pub fn review_valid(root: &Path, r: &Review) -> Result<()> {
     anyhow::ensure!(
         !r.reviewer.trim().is_empty()

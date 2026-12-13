@@ -17,7 +17,7 @@ if(NOT LLVM_LIBRARY_DIR OR NOT safety_clang_matches)
 endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-add_library(SafetyMisra MODULE src/MisraModule.cpp src/misra/Common.cpp
+add_library(SafetyMisra MODULE src/MisraModule.cpp src/PortHazard.cpp src/misra/Common.cpp
   src/misra/Directives.cpp src/misra/Basic.cpp src/misra/Declarations.cpp
   src/misra/Types.cpp src/misra/Expressions.cpp src/misra/Control.cpp
   src/misra/Pointers.cpp src/misra/Preprocessor.cpp src/misra/Library.cpp)
@@ -54,6 +54,12 @@ endif()
 if(BUILD_TESTING)
  add_test(NAME misra-c2012 COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/misra.py ${CLANG_TIDY}
+  $<TARGET_FILE:SafetyMisra> ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+endif()
+
+if(BUILD_TESTING)
+ add_test(NAME port-hazard COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/port_hazard.py ${CLANG_TIDY}
   $<TARGET_FILE:SafetyMisra> ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 endif()
 

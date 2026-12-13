@@ -1,0 +1,18 @@
+# Template: carry-across from MISRA C to Rust, from your licensed copy of
+# MISRA C:2025 Addendum 6. Each record has either `rust` (Rust guideline tags
+# or Rust checks that take over the concern) or `not_applicable` (why Rust
+# makes the guideline unnecessary), never both.
+scheme: MISRA-C-ADD6
+title: MISRA C:2025 Addendum 6 carry-across
+source: "MISRA C:2025 Addendum 6, user-supplied licensed copy"
+licence: "Licensed to <organisation>; identifiers only"
+inventory_complete: false
+review:
+  reviewed_by: "<reviewer>"
+  timestamp: "<YYYY-MM-DD>"
+  basis: "<how each record was checked against the addendum>"
+carry_across: []
+# Record shapes:
+#  - {legacy: "MISRA-C:2012:Rule 15.1", not_applicable: "<own words>"}
+#  - {legacy: "MISRA-C:2012:Rule 10.3", rust: ["SCRC:gui_ADHABsmK9FXz", "clippy::as_conversions"], note: "<own words>"}
+#  - {legacy: "MISRA-C:2025:Rule 22.20", legacy_checks: [<clang-tidy check>], rust: [...]}

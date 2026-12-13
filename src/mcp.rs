@@ -210,7 +210,7 @@ pub struct FindingsRequest {
 }
 /// Triage fields of a finding; keeps pages small enough for agent hosts.
 fn compact(f: &crate::model::Finding) -> Value {
-    json!({"id":f.id,"rule_id":f.rule_id,"category":f.category,"severity":f.severity,"file":f.file,"line":f.line,"column":f.column,"message":f.message,"build_variant":f.build_variant,"outcome":f.outcome,"native_reference_count":f.native_references.len()})
+    json!({"id":f.id,"rule_id":f.rule_id,"category":f.category,"severity":f.severity,"file":f.file,"line":f.line,"column":f.column,"message":f.message,"build_variant":f.build_variant,"outcome":f.outcome,"native_reference_count":f.native_references.len(),"tags":f.tags})
 }
 impl FindingsRequest {
     fn matches(&self, f: &crate::model::Finding) -> bool {

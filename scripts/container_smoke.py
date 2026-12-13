@@ -66,7 +66,7 @@ try:
         for attempt in ("first", "second"):
             responses, stderr = start(workspace)
             tools = {tool["name"] for tool in responses[2]["result"]["tools"]}
-            assert len(tools) == 8, tools
+            assert len(tools) == 10, tools
             doctor = responses[3]["result"]["structuredContent"]
             assert doctor["complete"], (attempt, doctor["limitations"], stderr)
             scan = responses[4]["result"]["structuredContent"]
@@ -77,7 +77,7 @@ try:
                 assert "frama_c: true" in config and "esbmc: true" in config, config
             else:
                 assert "fetch_esbmc" not in stderr, stderr
-            print(f"{attempt} start: 8 tools, doctor complete, scan {scan['status']} "
+            print(f"{attempt} start: 10 tools, doctor complete, scan {scan['status']} "
                   f"({scan['finding_count']} findings), clean stdout")
 finally:
     subprocess.run(["docker", "volume", "rm", "-f", volume], capture_output=True)

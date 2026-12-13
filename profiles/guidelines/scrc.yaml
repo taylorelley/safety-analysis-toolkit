@@ -1,0 +1,36 @@
+# Safety-Critical Rust Coding Guidelines (Safety-Critical Rust Consortium).
+# Guideline identifiers, classifications and titles from the upstream sources,
+# which are licensed MIT OR Apache-2.0. Two upstream "Example guideline"
+# placeholders are omitted. Upstream guidelines are drafts.
+scheme: SCRC
+title: Safety-Critical Rust Coding Guidelines
+source: "https://github.com/rustfoundation/safety-critical-rust-coding-guidelines at e88b43a124bf2389c7fa48c6b6c68e7b81d9ae12 (2026-12-09), src/coding-guidelines"
+licence: "MIT OR Apache-2.0 (guideline sources); titles reused with attribution"
+inventory_complete: true
+review: {reviewed_by: "Implementation author (AI-assisted); independent review pending", timestamp: "2026-12-13", basis: "Author reading of each upstream guideline against Clippy lint documentation; Clippy lint behaviour verified by known-answer fixture"}
+guidelines:
+  - {id: gui_ot2Zt3dd6of1, summary: "Recursive function are not allowed", category: "required", coverage: manual}
+  - {id: gui_ZDLZzjeOwLSU, summary: "Assure visibility of `unsafe` keyword in unsafe code", category: "required", coverage: manual}
+  - {id: gui_7y0GAMmtMhch, summary: "Do not use an integer type as a divisor during integer division", category: "advisory", coverage: partial, checks: ["clippy::integer_division", "clippy::integer_division_remainder_used"], limitations: ["Reports integer division and remainder expressions; does not distinguish operands proven non-zero", "Upstream guideline is a draft; mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: gui_ADHABsmK9FXz, summary: "The 'as' operator should not be used with numeric operands", category: "advisory", coverage: partial, checks: ["clippy::as_conversions"], limitations: ["Reports every as conversion, including non-numeric ones", "Upstream guideline is a draft; mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: gui_HDnAZ7EZ4z6G, summary: "Avoid as underscore pointer casts", category: "required", coverage: partial, checks: ["clippy::as_underscore", "clippy::ptr_as_ptr"], limitations: ["ptr_as_ptr also reports pointer casts with an explicit target type", "Upstream guideline is a draft; mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: gui_LvmzGKdsAgI5, summary: "Avoid out-or-range shifts", category: "mandatory", coverage: manual}
+  - {id: gui_PM8Vpf7lZ51U, summary: "An integer shall not be converted to a pointer", category: null, coverage: partial, checks: ["clippy::as_conversions"], limitations: ["Reports every as conversion; integer-to-pointer conversions are not singled out", "Upstream guideline is a draft; mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: gui_RHvQj8BHlz9b, summary: "Do not shift an expression by a negative number of bits or by greater than or equal to the bitwidth of the operand", category: "advisory", coverage: manual}
+  - {id: gui_dCquvqE1csI3, summary: "Ensure that integer operations do not result in arithmetic overflow", category: "required", coverage: partial, checks: ["clippy::arithmetic_side_effects"], limitations: ["Reports operations that may overflow; does not prove that an operation overflows", "Upstream guideline is a draft; mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: gui_iv9yCMHRgpE0, summary: "An integer shall not be converted to an invalid pointer", category: null, coverage: manual}
+  - {id: gui_kMbiWbn8Z6g5, summary: "Do not divide by 0", category: "required", coverage: partial, checks: ["clippy::arithmetic_side_effects", "clippy::integer_division_remainder_used"], limitations: ["Reports division by non-constant divisors; a zero divisor is not established", "Upstream guideline is a draft; mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: gui_13XWp3mb0g2P, summary: "Attribute macros shall not be used", category: "required", coverage: manual}
+  - {id: gui_2jjWUoF1teOY, summary: "A macro should not be used in place of a function", category: "mandatory", coverage: manual}
+  - {id: gui_66FSqzD55VRZ, summary: "Procedural macros should not be used", category: "advisory", coverage: manual}
+  - {id: gui_8hs33nyp0ipX, summary: "Shall ensure complete hygiene of macros", category: "mandatory", coverage: manual}
+  - {id: gui_FRLaMIMb4t3S, summary: "Do not hide unsafe blocks within macro expansions", category: "required", coverage: manual}
+  - {id: gui_SJMrWDYZ0dN4, summary: "Names in a macro definition shall use a fully qualified path", category: "required", coverage: manual}
+  - {id: gui_WJlWqgIxmE8P, summary: "Shall not use Function-like Macros", category: "mandatory", coverage: manual}
+  - {id: gui_a1mHfjgKk4Xr, summary: "Shall not invoke macros", category: "mandatory", coverage: manual}
+  - {id: gui_h0uG1C9ZjryA, summary: "Shall not use Declarative Macros", category: "mandatory", coverage: manual}
+  - {id: gui_uuDOArzyO3Qw, summary: "Shall not write code that expands macros", category: "mandatory", coverage: manual}
+  - {id: gui_a3PpM90Fppwh, summary: "Prevent OS Command Injection", category: "mandatory", coverage: manual}
+  - {id: gui_0cuTYG8RVYjg, summary: "Ensure reads of union fields produce valid values for the field's type", category: "required", coverage: manual}
+  - {id: gui_6JSM7YE7a1KR, summary: "Do not read from union fields that may contain uninitialized bytes", category: "required", coverage: manual}
+  - {id: gui_xztNdXA2oFNC, summary: "Use strong types to differentiate between logically distinct values", category: "advisory", coverage: manual}

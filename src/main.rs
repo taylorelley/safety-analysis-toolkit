@@ -1,20 +1,9 @@
-mod adapters;
-mod config;
-mod coverage;
-mod discovery;
-mod evidence;
-mod findings;
-mod mcp;
-mod misra;
-mod model;
-mod report;
-mod runner;
-mod rust_import;
-mod trace;
-mod verification;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use config::Config;
+use safety::{
+    adapters, config, config::Config, coverage, discovery, evidence, mcp, model, report, runner,
+    rust_import, trace, verification,
+};
 
 use std::{fs, path::PathBuf};
 #[derive(Parser)]
@@ -108,6 +97,11 @@ enum Commands {
         precision: Option<u8>,
         #[arg(long, value_enum, default_value = "json")]
         format: Format,
+    },
+    /// List bundled and project guideline registries with their coverage.
+    Guidelines {
+        #[arg(long, default_value = ".")]
+        path: PathBuf,
     },
     Trace {
         #[arg(default_value = ".")]
@@ -287,6 +281,16 @@ fn run(cli: Cli) -> Result<i32> {
             )?;
             emit(&r, format)?;
             Ok(r.exit_code())
+        }
+        Commands::Guidelines { path } => {
+            let root = root(path)?;
+            let c = Config::load(&root)?;
+            let registries = safety::guidelines::load(&root, &c)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&safety::guidelines::inventory(&registries))?
+            );
+            Ok(0)
         }
         Commands::Trace { path, format } => {
             let root = root(path)?;

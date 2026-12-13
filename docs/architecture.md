@@ -1,8 +1,19 @@
 # Architecture
 
-One Rust binary contains config validation, discovery, a shared runner,
-diagnostic normalization, evidence storage and reporting. CLI operations call
-these modules directly. There is no service, database, build-system execution,
+One Rust crate contains config validation, discovery, a shared runner,
+diagnostic normalization, evidence storage and reporting. It builds as a
+library (`src/lib.rs`) and the `safety` binary, a thin CLI and MCP front end
+over it. CLI operations call these modules directly.
+
+Other front ends depend on the library and use `safety::api`: `config`,
+`scan`, `trace`, `prove` (with `api::ProveRequest`) and `load_run`. Each loads
+`safety.yaml` from the project root, runs one operation and returns the run
+record it persisted, exactly as the CLI does (`tests/library.rs`). The same
+guarantees bind library callers: no automatic source changes, no reused cached
+evidence, no hidden unsupported scope, and agent reasoning is advisory only.
+Exposing these through FVA's `fva-mcp`, mapping run records to FVA's
+`result.schema.json` and aligning the Frama-C pin with FVA's toolchain of
+record are tracked in the FVA repository and are not done here. There is no service, database, build-system execution,
 cache, LLM or network dependency during analysis.
 
 `scan` loads reviewed `safety.yaml`, parses the compilation database, keeps each
@@ -38,7 +49,11 @@ CTest and a real CLI fixture validate loading against the matching host.
 
 Run records include input content hashes, exact execution/environment records,
 executable hashes, available Git commit/dirty metadata, versions and per-unit
-completeness. Input changes during a run force incomplete status. Headers and
+completeness. Input changes during a run force incomplete status. Configured
+guideline registries under fingerprint-excluded locations — the evidence
+directory or a top-level `.git/` directory — are rejected at load rather
+than excluded from fingerprinting, so a registry change mid-run is detected
+like any other input change. Headers and
 other dependencies outside the workspace are not fingerprinted yet. No cached
 results are reused. Reports operate only on integrity-checked persisted records.
 

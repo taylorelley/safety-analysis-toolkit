@@ -50,6 +50,10 @@ pub struct Assurance {
 pub struct Coding {
     #[serde(default)]
     pub registries: Vec<PathBuf>,
+    /// Project-supplied guideline registries (for example MISRA C:2025 or
+    /// MISRA C:2025 Addendum 6 from a licensed copy); see docs/guidelines.md.
+    #[serde(default)]
+    pub guideline_registries: Vec<PathBuf>,
     #[serde(default)]
     pub deviations: Option<PathBuf>,
     #[serde(default)]
@@ -195,10 +199,33 @@ impl Config {
             .coding
             .registries
             .iter()
+            .chain(self.coding.guideline_registries.iter())
             .chain(self.coding.deviations.iter())
             .chain(self.coding.recategorization.iter())
         {
             relative(path)?;
+        }
+        // Evidence output and a top-level `.git/` directory are excluded
+        // from input fingerprinting, so a guideline registry stored in
+        // either place would escape the input-stability check entirely
+        // (its hash is never recorded). The `.git` half shares its
+        // definition with fingerprinting in evidence.rs.
+        for path in &self.coding.guideline_registries {
+            if path.starts_with(&self.evidence.directory) {
+                bail!(
+                    "guideline registry {} is under evidence directory {}; move it outside the evidence directory so it is fingerprinted",
+                    path.display(),
+                    self.evidence.directory.display()
+                )
+            }
+            if crate::evidence::is_fingerprint_excluded_top_level(path) {
+                bail!(
+                    "guideline registry {} is under {}/, which is excluded from input fingerprinting; move it outside {}/ so it is fingerprinted",
+                    path.display(),
+                    crate::evidence::FINGERPRINT_EXCLUDED_TOP_LEVEL,
+                    crate::evidence::FINGERPRINT_EXCLUDED_TOP_LEVEL
+                )
+            }
         }
         for (name, definitions) in &self.build.variants {
             anyhow::ensure!(
@@ -293,6 +320,48 @@ mod tests {
             level: "C".into(),
         });
         assert!(c.validate().is_err());
+    }
+    #[test]
+    fn guideline_registry_under_evidence_dir_is_rejected() {
+        let mut c = Config::new("x".into());
+        // Default evidence directory is .safety/runs, which fingerprinting
+        // excludes; a registry there would escape input-stability checks.
+        c.coding.guideline_registries = vec![PathBuf::from(".safety/runs/registry.yaml")];
+        let error = c.validate().unwrap_err().to_string();
+        assert!(error.contains("evidence"), "{error}");
+        c.coding.guideline_registries = vec![PathBuf::from("assurance/registry.yaml")];
+        assert!(c.validate().is_ok());
+        // A sibling of the evidence directory is fingerprinted, so accepted.
+        c.coding.guideline_registries = vec![PathBuf::from(".safety/registry.yaml")];
+        assert!(c.validate().is_ok());
+        c.evidence.directory = PathBuf::from("out/evidence");
+        c.coding.guideline_registries = vec![PathBuf::from("out/evidence/reg.yaml")];
+        assert!(c.validate().is_err());
+    }
+    #[test]
+    fn guideline_registry_under_excluded_git_dir_is_rejected() {
+        let mut c = Config::new("x".into());
+        // Fingerprinting also excludes a top-level `.git/` directory, so a
+        // registry there would escape input-stability checks just like one
+        // under the evidence directory.
+        c.coding.guideline_registries = vec![PathBuf::from(".git/registry.yaml")];
+        let error = c.validate().unwrap_err().to_string();
+        assert!(error.contains(".git"), "{error}");
+        assert!(error.contains("fingerprint"), "{error}");
+        c.coding.guideline_registries = vec![PathBuf::from(".git")];
+        assert!(c.validate().is_err());
+        // Near misses are fingerprinted, so they stay accepted. A nested
+        // `.git/` is fingerprinted too: only the top-level directory is
+        // excluded, matching fingerprinting exactly.
+        for ok in [
+            ".git2/registry.yaml",
+            "agit/registry.yaml",
+            "sub/.git/registry.yaml",
+            "registry.yaml",
+        ] {
+            c.coding.guideline_registries = vec![PathBuf::from(ok)];
+            assert!(c.validate().is_ok(), "{ok}");
+        }
     }
     #[test]
     fn traversal() {
