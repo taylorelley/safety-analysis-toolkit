@@ -245,10 +245,20 @@ pub fn load(root: &Path, c: &Config) -> Result<Vec<(String, Registry)>> {
     }
     for path in &c.coding.guideline_registries {
         let resolved = inside(root, path)?;
-        // Evidence output is excluded from input fingerprinting, so a
-        // registry stored there could change mid-run undetected. Config
-        // validation rejects this too; repeat it here for callers that
-        // built a Config without validating it.
+        // Fingerprint-excluded locations (the evidence directory and a
+        // top-level `.git/`) would let a registry change mid-run
+        // undetected. Config validation rejects these too; repeat them
+        // here for callers that built a Config without validating it.
+        // `resolved` is canonical, so symlink aliases into an excluded
+        // location are caught as well; the path relative to the canonical
+        // root also covers an evidence directory that cannot currently
+        // be canonicalized.
+        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        let rel = resolved
+            .strip_prefix(&canonical_root)
+            .ok()
+            .or_else(|| resolved.strip_prefix(root).ok())
+            .unwrap_or(path.as_path());
         if let Ok(base) = root.join(&c.evidence.directory).canonicalize() {
             ensure!(
                 !resolved.starts_with(&base),
@@ -257,6 +267,21 @@ pub fn load(root: &Path, c: &Config) -> Result<Vec<(String, Registry)>> {
                 c.evidence.directory.display()
             );
         }
+        ensure!(
+            c.evidence.directory.as_os_str().is_empty()
+                || !(rel.starts_with(&c.evidence.directory)
+                    || path.starts_with(&c.evidence.directory)),
+            "guideline registry {} is under evidence directory {}; move it outside the evidence directory so it is fingerprinted",
+            path.display(),
+            c.evidence.directory.display()
+        );
+        ensure!(
+            !crate::evidence::is_fingerprint_excluded_top_level(rel),
+            "guideline registry {} is under {}/, which is excluded from input fingerprinting; move it outside {}/ so it is fingerprinted",
+            path.display(),
+            crate::evidence::FINGERPRINT_EXCLUDED_TOP_LEVEL,
+            crate::evidence::FINGERPRINT_EXCLUDED_TOP_LEVEL
+        );
         let data = crate::config::read_bounded(&resolved, 4 * 1024 * 1024)?;
         let r: Registry = serde_yaml::from_slice(&data)
             .with_context(|| format!("guideline registry {}", path.display()))?;
@@ -574,6 +599,34 @@ mod tests {
             vec![std::path::PathBuf::from(".safety/runs/registry.yaml")];
         let error = load(t.path(), &c).unwrap_err().to_string();
         assert!(error.contains("evidence"), "{error}");
+    }
+    #[test]
+    fn guideline_registry_under_git_dir_is_rejected_on_load() {
+        let t = tempfile::tempdir().unwrap();
+        let registry = "scheme: X\ntitle: t\nsource: s\nlicence: l\ninventory_complete: false\nreview: {reviewed_by: r, timestamp: t, basis: b}\nguidelines: [{id: A, summary: s, coverage: manual}]\n";
+        for rel in [".git", ".git2", "sub/.git"] {
+            let dir = t.path().join(rel);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("registry.yaml"), registry).unwrap();
+        }
+        // Deliberately no Config::validate: load repeats the guard for
+        // callers that built a Config without validating it. A registry
+        // under top-level `.git/` is excluded from input fingerprinting.
+        let mut c = Config::new("x".into());
+        c.coding.guideline_registries = vec![std::path::PathBuf::from(".git/registry.yaml")];
+        let error = load(t.path(), &c).unwrap_err().to_string();
+        assert!(error.contains(".git"), "{error}");
+        assert!(error.contains("fingerprint"), "{error}");
+        // A symlink alias into `.git/` resolves to the same excluded place.
+        std::os::unix::fs::symlink(t.path().join(".git"), t.path().join("alias")).unwrap();
+        c.coding.guideline_registries = vec![std::path::PathBuf::from("alias/registry.yaml")];
+        let error = load(t.path(), &c).unwrap_err().to_string();
+        assert!(error.contains(".git"), "{error}");
+        // Near misses are fingerprinted, so they stay accepted on load too.
+        for ok in [".git2/registry.yaml", "sub/.git/registry.yaml"] {
+            c.coding.guideline_registries = vec![std::path::PathBuf::from(ok)];
+            load(t.path(), &c).unwrap();
+        }
     }
     #[test]
     fn legacy_misra_findings_follow_to_rust() {

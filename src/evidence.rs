@@ -33,6 +33,23 @@ pub fn hash_file(path: &Path) -> Result<String> {
     }
     Ok(format!("{:x}", hasher.finalize()))
 }
+/// Top-level directory that input fingerprinting skips, alongside the
+/// evidence directory passed to [`fingerprint`] as `excluded`. This is the
+/// single definition of that exclusion: fingerprinting uses it below, and
+/// the guideline-registry location guards in `config::Config::validate`
+/// and `guidelines::load` use it too, so a registry can never sit in a
+/// place whose changes fingerprinting would not detect. Only the
+/// top-level entry is excluded; a nested directory of the same name is
+/// fingerprinted.
+pub(crate) const FINGERPRINT_EXCLUDED_TOP_LEVEL: &str = ".git";
+
+/// True when `rel` (relative to the project root) is the excluded
+/// top-level directory or sits under it.
+pub(crate) fn is_fingerprint_excluded_top_level(rel: &Path) -> bool {
+    rel.components()
+        .next()
+        .is_some_and(|c| c.as_os_str() == FINGERPRINT_EXCLUDED_TOP_LEVEL)
+}
 pub fn fingerprint(root: &Path, excluded: &Path) -> Result<BTreeMap<String, String>> {
     fn walk(
         root: &Path,
@@ -49,12 +66,7 @@ pub fn fingerprint(root: &Path, excluded: &Path) -> Result<BTreeMap<String, Stri
             );
             let p = e.path();
             let rel = p.strip_prefix(root)?;
-            if p.starts_with(excluded)
-                || rel
-                    .components()
-                    .next()
-                    .is_some_and(|c| c.as_os_str() == ".git")
-            {
+            if p.starts_with(excluded) || is_fingerprint_excluded_top_level(rel) {
                 continue;
             }
             let meta = fs::symlink_metadata(&p)?;

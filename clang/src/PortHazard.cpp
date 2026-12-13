@@ -16,6 +16,7 @@
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/StringSet.h"
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 
@@ -244,6 +245,14 @@ public:
   }
   void check(const MatchFinder::MatchResult &R) override {
     const ASTContext &C = *R.Context;
+    // Memoize per distinct (canonical) function type for this declaration:
+    // a typedef chain of function-pointer types shares each level's type
+    // between both parameters of the next, so searching it again at every
+    // level above costs exponential time. No cycle guard is needed: types
+    // are built bottom-up from earlier types, self-referential function
+    // typedefs are invalid, and records (the only way to name a type still
+    // being defined) are not recursed into below.
+    std::map<const FunctionType *, bool> FunctionResults;
     std::function<bool(QualType)> isLongDouble = [&](QualType T) -> bool {
       T = element(C, T).getCanonicalType();
       if (T->isPointerType() || T->isReferenceType()) return isLongDouble(T->getPointeeType());
@@ -251,11 +260,14 @@ public:
       // Function types (including through function pointers): the return
       // type, and parameter types, may be long double.
       if (const auto *F = T->getAs<FunctionType>()) {
-        if (isLongDouble(F->getReturnType())) return true;
-        if (const auto *Proto = dyn_cast<FunctionProtoType>(F))
-          for (QualType Param : Proto->getParamTypes())
-            if (isLongDouble(Param)) return true;
-        return false;
+        if (auto It = FunctionResults.find(F); It != FunctionResults.end()) return It->second;
+        bool Result = isLongDouble(F->getReturnType());
+        if (!Result)
+          if (const auto *Proto = dyn_cast<FunctionProtoType>(F))
+            for (QualType Param : Proto->getParamTypes())
+              if ((Result = isLongDouble(Param))) break;
+        FunctionResults[F] = Result;
+        return Result;
       }
       if (const auto *Complex = T->getAs<ComplexType>()) return isLongDouble(Complex->getElementType());
       const auto *B = T->getAs<BuiltinType>();

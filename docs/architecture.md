@@ -50,7 +50,8 @@ CTest and a real CLI fixture validate loading against the matching host.
 Run records include input content hashes, exact execution/environment records,
 executable hashes, available Git commit/dirty metadata, versions and per-unit
 completeness. Input changes during a run force incomplete status. Configured
-guideline registries under the evidence directory are rejected at load rather
+guideline registries under fingerprint-excluded locations — the evidence
+directory or a top-level `.git/` directory — are rejected at load rather
 than excluded from fingerprinting, so a registry change mid-run is detected
 like any other input change. Headers and
 other dependencies outside the workspace are not fingerprinted yet. No cached

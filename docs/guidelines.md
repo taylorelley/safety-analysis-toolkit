@@ -90,9 +90,10 @@ coding:
 Paths are relative to the project; any `test_evidence` paths must exist in the
 project. A project registry may not reuse a scheme that already defines
 guidelines. A registry path under the configured evidence directory
-(`evidence.directory`, default `.safety/runs`) is rejected: evidence output
-is excluded from input fingerprinting, so a registry there would escape the
-input-stability check. Templates are in `examples/guideline-registries/`.
+(`evidence.directory`, default `.safety/runs`) or under a top-level `.git/`
+directory is rejected: both are excluded from input fingerprinting, so a
+registry there would escape the input-stability check. Templates are in
+`examples/guideline-registries/`.
 
 | Source | Status here | How to add it |
 | --- | --- | --- |
