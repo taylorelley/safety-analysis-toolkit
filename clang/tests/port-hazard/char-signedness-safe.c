@@ -4,6 +4,7 @@
 int classify(char c, unsigned char u, signed char s, const int *table) {
   if (c == 'a' || c != '\n') return 1;
   if (c == 0) return 2;
+  if (c == (__int128)65) return 4;
   switch (c) {
   case 'x':
     return 3;

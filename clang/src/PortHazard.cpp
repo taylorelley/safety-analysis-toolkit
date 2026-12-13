@@ -13,8 +13,11 @@
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/Lex/PPCallbacks.h"
 #include "clang/Lex/Preprocessor.h"
+#include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/StringSet.h"
+#include <functional>
 #include <set>
+#include <string>
 
 namespace safety::port {
 namespace {
@@ -22,6 +25,8 @@ using namespace clang;
 using namespace clang::ast_matchers;
 using clang::tidy::ClangTidyCheck;
 using clang::tidy::ClangTidyContext;
+using llvm::APInt;
+using llvm::APSInt;
 
 // Shared base: C and C++, at most one diagnostic per location.
 class Hazard : public ClangTidyCheck {
@@ -57,7 +62,34 @@ uint64_t scalarBits(const ASTContext &C, QualType T) {
 bool constantIn(const Expr *E, const ASTContext &C, int64_t Low, int64_t High) {
   Expr::EvalResult R;
   if (!E || E->isValueDependent() || !E->EvaluateAsInt(R, C)) return false;
-  return R.Val.getInt().getSExtValue() >= Low && R.Val.getInt().getSExtValue() <= High;
+  // Compare as APSInt: getSExtValue() aborts for values wider than int64_t
+  // (for example a __int128 constant), which must simply be out of range.
+  const APSInt &V = R.Val.getInt();
+  return V >= Low && V <= High;
+}
+// Whether an integer constant keeps its value when converted to Dest.
+bool fitsInType(const APSInt &V, QualType Dest, const ASTContext &C) {
+  QualType D = Dest.getCanonicalType();
+  unsigned Bits = static_cast<unsigned>(C.getTypeSize(D));
+  if (!Bits) return false;
+  bool Unsigned = D->isUnsignedIntegerOrEnumerationType();
+  APSInt Low = Unsigned ? APSInt(APInt::getMinValue(Bits), true)
+                        : APSInt(APInt::getSignedMinValue(Bits), false);
+  APSInt High = Unsigned ? APSInt(APInt::getMaxValue(Bits), true)
+                         : APSInt(APInt::getSignedMaxValue(Bits), false);
+  return APSInt::compareValues(V, Low) >= 0 && APSInt::compareValues(V, High) <= 0;
+}
+// Storage class of a scalar: byte reinterpretation across classes (for
+// example uint32_t read as float) yields a different value, and the byte
+// representation itself differs between big-endian AIX and little-endian
+// Linux, unlike a same-class cast (uint32_t to int32_t), which is benign.
+enum class ScalarClass { Integer, Floating, Pointer, Other };
+ScalarClass scalarClass(const ASTContext &C, QualType T) {
+  T = element(C, T).getCanonicalType();
+  if (T->isAnyPointerType()) return ScalarClass::Pointer;
+  if (T->isRealFloatingType()) return ScalarClass::Floating;
+  if (T->isIntegerType()) return ScalarClass::Integer; // includes bool and enums
+  return ScalarClass::Other;
 }
 const BinaryOperator *parentOperator(ASTContext &C, const Expr &E) {
   for (const auto &P : C.getParents(E)) {
@@ -77,7 +109,8 @@ bool inSwitchCondition(ASTContext &C, const Expr &E) {
 }
 
 // Byte-order dependence: unions overlaying members of different element
-// sizes, and pointer casts that view a scalar through a scalar of another size.
+// sizes or scalar classes, and pointer casts that view a scalar through a
+// scalar of another size or class.
 class TypePunning final : public Hazard {
 public:
   using Hazard::Hazard;
@@ -89,10 +122,19 @@ public:
     const ASTContext &C = *R.Context;
     if (const auto *U = R.Nodes.getNodeAs<RecordDecl>("union")) {
       std::set<uint64_t> Sizes;
-      for (const auto *Field : U->fields())
-        if (uint64_t Bits = scalarBits(C, Field->getType())) Sizes.insert(Bits);
-      if (Sizes.size() > 1 && *Sizes.rbegin() > 8)
+      std::set<ScalarClass> Classes;
+      uint64_t Widest = 0;
+      for (const auto *Field : U->fields()) {
+        if (uint64_t Bits = scalarBits(C, Field->getType())) {
+          Sizes.insert(Bits);
+          Classes.insert(scalarClass(C, Field->getType()));
+          if (Bits > Widest) Widest = Bits;
+        }
+      }
+      if (Widest > 8 && Sizes.size() > 1)
         report(U->getLocation(), "union overlays members of different sizes; the value read depends on byte order, which differs between big-endian AIX and little-endian Linux");
+      else if (Widest > 8 && Classes.size() > 1)
+        report(U->getLocation(), "union overlays members of different scalar classes; its byte representation differs between big-endian AIX and little-endian Linux");
       return;
     }
     const auto *Cast = R.Nodes.getNodeAs<ExplicitCastExpr>("cast");
@@ -101,8 +143,11 @@ public:
     QualType FromPointee = From->getPointeeType(), ToPointee = To->getPointeeType();
     if (FromPointee->isVoidType() || ToPointee->isVoidType()) return;
     uint64_t FromBits = scalarBits(C, FromPointee), ToBits = scalarBits(C, ToPointee);
-    if (FromBits && ToBits && FromBits != ToBits)
+    if (!FromBits || !ToBits) return;
+    if (FromBits != ToBits)
       report(Cast->getBeginLoc(), "pointer cast reinterprets storage as a scalar of another size; the result depends on byte order");
+    else if (scalarClass(C, FromPointee) != scalarClass(C, ToPointee))
+      report(Cast->getBeginLoc(), "pointer cast reinterprets storage as a scalar of another class; its byte representation differs between big-endian AIX and little-endian Linux");
   }
 };
 
@@ -199,14 +244,21 @@ public:
   }
   void check(const MatchFinder::MatchResult &R) override {
     const ASTContext &C = *R.Context;
-    auto isLongDouble = [&](QualType T) {
-      while (true) {
-        T = element(C, T);
-        if (T->isPointerType() || T->isReferenceType()) T = T->getPointeeType();
-        else break;
+    std::function<bool(QualType)> isLongDouble = [&](QualType T) -> bool {
+      T = element(C, T).getCanonicalType();
+      if (T->isPointerType() || T->isReferenceType()) return isLongDouble(T->getPointeeType());
+      if (const auto *Member = T->getAs<MemberPointerType>()) return isLongDouble(Member->getPointeeType());
+      // Function types (including through function pointers): the return
+      // type, and parameter types, may be long double.
+      if (const auto *F = T->getAs<FunctionType>()) {
+        if (isLongDouble(F->getReturnType())) return true;
+        if (const auto *Proto = dyn_cast<FunctionProtoType>(F))
+          for (QualType Param : Proto->getParamTypes())
+            if (isLongDouble(Param)) return true;
+        return false;
       }
-      if (const auto *Complex = T->getAs<ComplexType>()) T = Complex->getElementType();
-      const auto *B = T.getCanonicalType()->getAs<BuiltinType>();
+      if (const auto *Complex = T->getAs<ComplexType>()) return isLongDouble(Complex->getElementType());
+      const auto *B = T->getAs<BuiltinType>();
       return B && B->getKind() == BuiltinType::LongDouble;
     };
     const char *Message = "long double is a 128-bit double-double on AIX and 80-bit extended precision on x86_64 Linux (128-bit IEEE on AArch64); results and layout differ";
@@ -238,7 +290,22 @@ class Packing final : public Hazard {
       bool Invalid = false;
       const char *Text = SM.getCharacterData(Loc, &Invalid);
       if (Invalid) return;
-      llvm::StringRef Line(Text, strcspn(Text, "\r\n"));
+      // Build the logical line: a backslash-newline splice (translation
+      // phase 2) joins physical lines, so it must not end the scan.
+      std::string Logical;
+      for (const char *P = Text; *P && *P != '\r' && *P != '\n'; ++P) {
+        if (*P == '\\') {
+          const char *Next = P + 1;
+          if (*Next == '\r' || *Next == '\n') {
+            ++Next;
+            if (Next[-1] == '\r' && *Next == '\n') ++Next;
+            P = Next - 1;
+            continue;
+          }
+        }
+        Logical += *P;
+      }
+      llvm::StringRef Line(Logical);
       Line = Line.drop_while([](char c) { return c == '#' || c == ' ' || c == '\t'; });
       if (!Line.consume_front("pragma")) return;
       Line = Line.ltrim();
@@ -392,7 +459,12 @@ public:
       if (!isLong(Source->getType()) || Cast->getType()->isBooleanType()) return;
       if (C.getTypeSize(Cast->getType()) >= C.getTypeSize(Source->getType())) return;
       Expr::EvalResult Value;
-      if (!Source->isValueDependent() && Source->EvaluateAsInt(Value, C)) return;
+      // Suppress only when the constant survives conversion to the
+      // destination type unchanged (for example 10L to int, but not
+      // 4294967296L to int on LP64, which truncates to 0).
+      if (!Source->isValueDependent() && Source->EvaluateAsInt(Value, C) &&
+          fitsInType(Value.Val.getInt(), Cast->getType(), C))
+        return;
       report(Cast->getBeginLoc(), "long implicitly narrowed; long is 32 bits in 32-bit AIX builds and 64 bits on LP64 Linux, so values can truncate");
     } else if (const auto *Field = R.Nodes.getNodeAs<FieldDecl>("field")) {
       // Only long spelled directly; fixed-width and platform typedefs are deliberate.

@@ -47,8 +47,12 @@ Test evidence:
 Every run finishes by loading the bundled registries and any listed under
 `coding.guideline_registries`, then sets each finding's `tags` to the
 guideline IDs whose `checks` match its `rule_id` (a trailing `*` matches a
-prefix). Tags appear in `findings.json`, SARIF `properties.tags` and MCP
-finding records. A registry that fails validation leaves the run
+prefix) and whose `message_contains` substrings, if any, all occur in the
+finding's message. That narrowing matters when one check reports different
+callees: `safety-unsafe-library-call` reports both `gets` and `longjmp`, but
+only a message naming `gets` is tagged `CERT-C:MSC24-C` or `CWE-242`; a
+`longjmp` finding gets neither. Tags appear in `findings.json`, SARIF
+`properties.tags` and MCP finding records. A registry that fails validation leaves the run
 `incomplete` with the reason in `limitations`; it never silently drops tags.
 
 Rust findings imported through `safety rust import` (for example Clippy's
@@ -65,9 +69,11 @@ checks whose findings the record covers; for a `MISRA-C:2012:<guideline>`
 legacy ID with no `legacy_checks`, the bundled MISRA C:2012 profile's
 `automated_checks` for that guideline are used.
 
-For every C/C++ finding, `guideline-carry.json` records `mapped`,
-`not_applicable` or `unmapped` with the matching records. Unmapped findings
-stay visible: the port plan must decide them.
+For every legacy C/C++ finding (a clang-tidy diagnostic),
+`guideline-carry.json` records `mapped`, `not_applicable` or `unmapped` with
+the matching records. Rust findings, traceability gaps and structural
+coverage findings are not legacy C/C++ diagnostics and are not inventoried
+there. Unmapped C/C++ findings stay visible: the port plan must decide them.
 
 ## Project-supplied registries (licensed editions)
 
@@ -83,7 +89,10 @@ coding:
 
 Paths are relative to the project; any `test_evidence` paths must exist in the
 project. A project registry may not reuse a scheme that already defines
-guidelines. Templates are in `examples/guideline-registries/`.
+guidelines. A registry path under the configured evidence directory
+(`evidence.directory`, default `.safety/runs`) is rejected: evidence output
+is excluded from input fingerprinting, so a registry there would escape the
+input-stability check. Templates are in `examples/guideline-registries/`.
 
 | Source | Status here | How to add it |
 | --- | --- | --- |

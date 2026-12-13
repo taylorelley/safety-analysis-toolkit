@@ -205,6 +205,18 @@ impl Config {
         {
             relative(path)?;
         }
+        // Evidence output is excluded from input fingerprinting, so a
+        // guideline registry stored there would escape the input-stability
+        // check entirely (its hash is never recorded).
+        for path in &self.coding.guideline_registries {
+            if path.starts_with(&self.evidence.directory) {
+                bail!(
+                    "guideline registry {} is under evidence directory {}; move it outside the evidence directory so it is fingerprinted",
+                    path.display(),
+                    self.evidence.directory.display()
+                )
+            }
+        }
         for (name, definitions) in &self.build.variants {
             anyhow::ensure!(
                 !name.is_empty()
@@ -297,6 +309,23 @@ mod tests {
             standard: "DO-278A".into(),
             level: "C".into(),
         });
+        assert!(c.validate().is_err());
+    }
+    #[test]
+    fn guideline_registry_under_evidence_dir_is_rejected() {
+        let mut c = Config::new("x".into());
+        // Default evidence directory is .safety/runs, which fingerprinting
+        // excludes; a registry there would escape input-stability checks.
+        c.coding.guideline_registries = vec![PathBuf::from(".safety/runs/registry.yaml")];
+        let error = c.validate().unwrap_err().to_string();
+        assert!(error.contains("evidence"), "{error}");
+        c.coding.guideline_registries = vec![PathBuf::from("assurance/registry.yaml")];
+        assert!(c.validate().is_ok());
+        // A sibling of the evidence directory is fingerprinted, so accepted.
+        c.coding.guideline_registries = vec![PathBuf::from(".safety/registry.yaml")];
+        assert!(c.validate().is_ok());
+        c.evidence.directory = PathBuf::from("out/evidence");
+        c.coding.guideline_registries = vec![PathBuf::from("out/evidence/reg.yaml")];
         assert!(c.validate().is_err());
     }
     #[test]

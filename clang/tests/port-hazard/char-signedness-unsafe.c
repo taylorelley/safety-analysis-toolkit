@@ -9,3 +9,8 @@ int classify(char c, const int *table) {
   return sum + isalpha(c) + (isdigit)(c); // NONCOMPLIANT
 }
 long scale(char c) { return (long)c * 3; } // NONCOMPLIANT
+int classify128(char c) {
+  if (c == (((__int128)1) << 100)) return 2; // NONCOMPLIANT
+  if (c == (__int128)200) return 3; // NONCOMPLIANT
+  return 0;
+}

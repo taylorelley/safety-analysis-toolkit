@@ -11,3 +11,6 @@ int narrow(long value) {
   return result + (int)count + (value > 0 ? 1 : 0);
 }
 unsigned truncate(unsigned long size) { return size; } // NONCOMPLIANT
+int big(void) { return 4294967296L; } // NONCOMPLIANT
+unsigned char wrap(void) { return 300L; } // NONCOMPLIANT
+unsigned negated(void) { return -1L; } // NONCOMPLIANT

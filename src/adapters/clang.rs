@@ -6,11 +6,47 @@ use crate::{
 };
 use anyhow::{Result, bail};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
 const CHECKS: &str = "-*,clang-analyzer-*,bugprone-sizeof-expression,bugprone-integer-division,bugprone-suspicious-semicolon";
+/// Checks the configured SafetyMisra module must register before scan may
+/// record them as enabled: the three `safety-*` checks (module.json lists
+/// them individually) and the nine `port-hazard-*` checks registered in
+/// `clang/src/PortHazard.cpp`. `misra-c2012-*` is verified as a non-empty
+/// family only; its guideline names belong to `profiles/misra-c-2012.yaml`,
+/// which this adapter does not duplicate.
+const SAFETY_CHECKS: &[&str] = &[
+    "safety-prohibited-goto",
+    "safety-unsafe-library-call",
+    "safety-repeated-macro-parameter",
+];
+const PORT_HAZARD_CHECKS: &[&str] = &[
+    "port-hazard-type-punning",
+    "port-hazard-raw-record-io",
+    "port-hazard-bit-field",
+    "port-hazard-char-signedness",
+    "port-hazard-long-double",
+    "port-hazard-packing",
+    "port-hazard-aix-api",
+    "port-hazard-platform-conditional",
+    "port-hazard-integer-model",
+];
+/// Requested module checks absent from `--list-checks` output.
+fn missing_module_checks(listed: &str) -> Vec<String> {
+    let tokens: HashSet<&str> = listed.split_whitespace().collect();
+    let mut missing: Vec<String> = SAFETY_CHECKS
+        .iter()
+        .chain(PORT_HAZARD_CHECKS)
+        .filter(|c| !tokens.contains(**c))
+        .map(|c| (*c).to_string())
+        .collect();
+    if !tokens.iter().any(|t| t.starts_with("misra-c2012-")) {
+        missing.push("misra-c2012-*".into());
+    }
+    missing
+}
 pub fn scan(root: &Path, c: &Config) -> Result<Run> {
     let units = discovery::database(root, &c.build.compile_commands)?;
     let (mut run, dir) = evidence::begin(root, c, "scan")?;
@@ -65,6 +101,61 @@ pub fn scan(root: &Path, c: &Config) -> Result<Run> {
             return evidence::finish(root, c, &dir, run);
         }
         let hash = evidence::hash(&fs::read(path)?);
+        // Probe the loaded module with --list-checks (the mechanism doctor
+        // uses in discovery.rs) before recording any check as enabled: a
+        // stale module still loads, but registers none of the newer checks
+        // (for example no port-hazard-*), and clang-tidy silently enables
+        // none of a missing --checks family.
+        let probe = runner::execute(
+            &tool,
+            &[
+                format!("--load={}", path.display()),
+                "--checks=-*,safety-*,port-hazard-*,misra-c2012-*".into(),
+                "--list-checks".into(),
+            ],
+            root,
+            &dir,
+            c.tools.timeout_seconds,
+            c.tools.memory_mb,
+            c.tools.require_filesystem_isolation,
+        );
+        let missing = match probe {
+            Ok(e) => {
+                let listed = format!("{}\n{}", e.stdout, e.stderr);
+                let failed = e.failure.is_some();
+                run.record(e);
+                if failed {
+                    missing_module_checks("")
+                } else {
+                    missing_module_checks(&listed)
+                }
+            }
+            Err(e) => {
+                // No checks were listed, so every requested check is missing.
+                // Falling through records the same module.json (checks: [],
+                // full missing list) and fail-closed counts as the
+                // Ok-but-missing branch below, instead of returning a run
+                // with no module evidence at all.
+                run.limitations
+                    .push(format!("Configured native module could not be probed: {e}"));
+                missing_module_checks("")
+            }
+        };
+        if !missing.is_empty() {
+            let limitation = format!(
+                "Configured native module did not register requested checks [{}]; recorded as not enabled and scan marked incomplete; rebuild the module against this clang-tidy",
+                missing.join(", ")
+            );
+            evidence::write_new(
+                &dir.join("module.json"),
+                &serde_json::to_vec_pretty(
+                    &serde_json::json!({"path":path,"sha256":hash,"checks":[],"missing":missing,"misra_mapping":"partial; independent review pending"}),
+                )?,
+            )?;
+            run.completeness.failed = units.len();
+            run.limitations.push(limitation);
+            return evidence::finish(root, c, &dir, run);
+        }
         evidence::write_new(
             &dir.join("module.json"),
             &serde_json::to_vec_pretty(
@@ -275,4 +366,49 @@ pub fn profile_check(profile: Option<&str>) -> Result<()> {
         bail!("unknown MISRA profile")
     };
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const COMPLETE: &str = "Enabled checks:\n  safety-prohibited-goto\n  safety-unsafe-library-call\n  safety-repeated-macro-parameter\n  port-hazard-type-punning\n  port-hazard-raw-record-io\n  port-hazard-bit-field\n  port-hazard-char-signedness\n  port-hazard-long-double\n  port-hazard-packing\n  port-hazard-aix-api\n  port-hazard-platform-conditional\n  port-hazard-integer-model\n  misra-c2012-rule-15-1\n";
+    #[test]
+    fn complete_module_has_no_missing_checks() {
+        assert!(missing_module_checks(COMPLETE).is_empty());
+    }
+    #[test]
+    fn stale_module_without_port_hazards_is_missing_all_nine() {
+        // A module built before the port-hazard checks were added still
+        // registers safety-* and misra-c2012-*, but no port-hazard-*.
+        let stale = COMPLETE
+            .lines()
+            .filter(|l| !l.contains("port-hazard-"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let missing = missing_module_checks(&stale);
+        assert_eq!(
+            missing
+                .iter()
+                .filter(|m| m.starts_with("port-hazard-"))
+                .count(),
+            9,
+            "{missing:?}"
+        );
+        assert!(missing.iter().all(|m| m.starts_with("port-hazard-")));
+    }
+    #[test]
+    fn empty_listing_is_missing_every_requested_check() {
+        let missing = missing_module_checks("");
+        assert!(missing.contains(&"safety-prohibited-goto".to_string()));
+        assert!(missing.contains(&"port-hazard-long-double".to_string()));
+        assert!(missing.contains(&"misra-c2012-*".to_string()));
+    }
+    #[test]
+    fn missing_misra_family_is_reported_as_wildcard() {
+        let listed = COMPLETE
+            .lines()
+            .filter(|l| !l.contains("misra-c2012-"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(missing_module_checks(&listed), ["misra-c2012-*"]);
+    }
 }

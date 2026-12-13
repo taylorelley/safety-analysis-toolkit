@@ -11,3 +11,5 @@ intptr_t token(void *p) { return (intptr_t)p; }
 long widen(int value) { long result = value; return result + 1L; }
 int constant(void) { int x = 10L; return x; }
 int truth(void *p) { return p ? 1 : 0; }
+int negative(void) { return -1L; }
+unsigned char small_unsigned(void) { return 200L; }

@@ -59,8 +59,11 @@ for source in sources:
             capture_output=True, text=True, timeout=300, cwd=fixtures)
         if together.returncode < 0 or "Stack dump" in together.stderr:
             failures.append(f"{source.name}: crash with all checks enabled\n{together.stderr[-2000:]}")
-        if export.exists() and re.search(r"^\s+FilePath:\s+''\s*$", export.read_text(), re.M):
-            failures.append(f"{source.name}: diagnostic exported without a source location")
+        if export.exists():
+            if re.search(r"^\s+FilePath:\s+''\s*$", export.read_text(), re.M):
+                failures.append(f"{source.name}: diagnostic exported without a source location")
+        elif expected:
+            failures.append(f"{source.name}: expected diagnostics but none were exported with all checks enabled")
 for kind, covered in (("safe", safe), ("unsafe", unsafe)):
     missing = sorted(registered - covered)
     if missing:

@@ -93,6 +93,12 @@ pub struct Guideline {
     /// trailing `*` matches a prefix.
     #[serde(default)]
     pub checks: Vec<String>,
+    /// Substrings that must all occur in a finding's message for the tag to
+    /// apply. Narrows a check that reports several distinct callees or
+    /// constructs under one identifier (for example `gets` versus `longjmp`
+    /// under `safety-unsafe-library-call`).
+    #[serde(default)]
+    pub message_contains: Vec<String>,
     #[serde(default)]
     pub limitations: Vec<String>,
     #[serde(default)]
@@ -177,7 +183,7 @@ impl Registry {
                     g.id
                 ),
                 _ => ensure!(
-                    g.checks.is_empty(),
+                    g.checks.is_empty() && g.message_contains.is_empty(),
                     "{}: guideline {} lists checks but is not partial",
                     self.scheme,
                     g.id
@@ -187,6 +193,12 @@ impl Registry {
                 g.checks.iter().all(|c| !c.is_empty()),
                 "{}: empty check identifier",
                 self.scheme
+            );
+            ensure!(
+                g.message_contains.iter().all(|m| !m.trim().is_empty()),
+                "{}: guideline {} has a blank message_contains entry",
+                self.scheme,
+                g.id
             );
         }
         for c in &self.carry_across {
@@ -202,6 +214,12 @@ impl Registry {
             ensure!(
                 c.rust.is_empty() == not_applicable && c.not_applicable.is_some() == not_applicable,
                 "{}: carry-across record for {} needs either Rust equivalents or a not-applicable reason",
+                self.scheme,
+                c.legacy
+            );
+            ensure!(
+                c.rust.iter().all(|r| !r.trim().is_empty()),
+                "{}: carry-across record for {} has a blank Rust equivalent",
                 self.scheme,
                 c.legacy
             );
@@ -226,7 +244,20 @@ pub fn load(root: &Path, c: &Config) -> Result<Vec<(String, Registry)>> {
         out.push((name.to_string(), r));
     }
     for path in &c.coding.guideline_registries {
-        let data = crate::config::read_bounded(&inside(root, path)?, 4 * 1024 * 1024)?;
+        let resolved = inside(root, path)?;
+        // Evidence output is excluded from input fingerprinting, so a
+        // registry stored there could change mid-run undetected. Config
+        // validation rejects this too; repeat it here for callers that
+        // built a Config without validating it.
+        if let Ok(base) = root.join(&c.evidence.directory).canonicalize() {
+            ensure!(
+                !resolved.starts_with(&base),
+                "guideline registry {} is under evidence directory {}; move it outside the evidence directory so it is fingerprinted",
+                path.display(),
+                c.evidence.directory.display()
+            );
+        }
+        let data = crate::config::read_bounded(&resolved, 4 * 1024 * 1024)?;
         let r: Registry = serde_yaml::from_slice(&data)
             .with_context(|| format!("guideline registry {}", path.display()))?;
         for g in &r.guidelines {
@@ -248,12 +279,26 @@ pub fn load(root: &Path, c: &Config) -> Result<Vec<(String, Registry)>> {
     Ok(out)
 }
 
-/// Guideline tags for each check, from every loaded registry.
+/// Guideline tags for a check with no known finding message, from every
+/// loaded registry. Guidelines narrowed by `message_contains` do not match
+/// here: without the message, the narrower claim cannot be made.
 pub fn tags_for(registries: &[(String, Registry)], check: &str) -> Vec<String> {
+    tags_for_message(registries, check, "")
+}
+
+/// Guideline tags for a check and finding message, from every loaded
+/// registry.
+pub fn tags_for_message(
+    registries: &[(String, Registry)],
+    check: &str,
+    message: &str,
+) -> Vec<String> {
     let mut tags = BTreeSet::new();
     for (_, r) in registries {
         for g in &r.guidelines {
-            if g.checks.iter().any(|p| matches(p, check)) {
+            if g.checks.iter().any(|p| matches(p, check))
+                && g.message_contains.iter().all(|m| message.contains(m))
+            {
                 tags.insert(r.tag(&g.id));
             }
         }
@@ -272,18 +317,20 @@ fn legacy_checks(carry: &Carry) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn is_rust(tool: &str) -> bool {
-    matches!(
-        tool,
-        "clippy" | "rustc" | "kani" | "verus" | "esbmc" | "lean"
-    ) || tool.starts_with("rust")
+/// Positive eligibility for the legacy C/C++ carry-across inventory:
+/// clang-tidy diagnostics only. Rust findings (`clippy`/`rustc`), safety
+/// traceability gaps and structural coverage findings are recorded by their
+/// own operations and are not legacy C/C++ diagnostics to follow to Rust.
+fn is_legacy_cc(tool: &str, category: &str) -> bool {
+    tool.starts_with("clang-tidy")
+        && !matches!(category, "traceability-gap" | "structural-coverage")
 }
 
 /// Tag findings with guideline IDs and, for C/C++ findings, describe how each
 /// carries across to Rust. Returns the carry-across record for the run.
 pub fn annotate(registries: &[(String, Registry)], run: &mut Run) -> Value {
     for f in &mut run.findings {
-        f.tags = tags_for(registries, &f.rule_id);
+        f.tags = tags_for_message(registries, &f.rule_id, &f.message);
     }
     let carries: Vec<(&Registry, &Carry, Vec<String>)> = registries
         .iter()
@@ -291,7 +338,11 @@ pub fn annotate(registries: &[(String, Registry)], run: &mut Run) -> Value {
         .collect();
     let mut entries = Vec::new();
     let mut by_status: BTreeMap<&str, usize> = BTreeMap::new();
-    for f in run.findings.iter().filter(|f| !is_rust(&f.tool)) {
+    for f in run
+        .findings
+        .iter()
+        .filter(|f| is_legacy_cc(&f.tool, &f.category))
+    {
         let mapped: Vec<_> = carries
             .iter()
             .filter(|(_, _, checks)| checks.iter().any(|p| matches(p, &f.rule_id)))
@@ -380,10 +431,25 @@ mod tests {
     #[test]
     fn tags_and_prefix_patterns() {
         let r = bundled();
+        // `gets` keeps both gets-only tags; the same check naming `longjmp`
+        // gets neither, and the message-less lookup claims neither.
         assert_eq!(
-            tags_for(&r, "safety-unsafe-library-call"),
+            tags_for_message(
+                &r,
+                "safety-unsafe-library-call",
+                "call to gets requires project library-policy review"
+            ),
             ["CERT-C:MSC24-C", "CWE-242"]
         );
+        assert!(
+            tags_for_message(
+                &r,
+                "safety-unsafe-library-call",
+                "call to longjmp requires project library-policy review"
+            )
+            .is_empty()
+        );
+        assert!(tags_for(&r, "safety-unsafe-library-call").is_empty());
         assert!(
             tags_for(&r, "clippy::arithmetic_side_effects")
                 .contains(&"ANSSI-RUST:LANG-ARITH".to_string())
@@ -402,6 +468,8 @@ mod tests {
         for bad in [
             "guidelines: [{id: A, summary: s, coverage: partial, checks: [c]}]",
             "guidelines: [{id: A, summary: s, coverage: manual, checks: [c]}]",
+            "guidelines: [{id: A, summary: s, coverage: partial, checks: [c], limitations: [l], message_contains: [' ']}]",
+            "guidelines: [{id: A, summary: s, coverage: manual, message_contains: [x]}]",
             "guidelines: [{id: A, summary: s, coverage: manual}, {id: A, summary: s, coverage: manual}]",
             "guidelines: [{id: A, summary: '', coverage: manual}]",
             "carry_across: [{legacy: L}]",
@@ -412,6 +480,100 @@ mod tests {
             assert!(r.validate().is_err(), "{bad}");
         }
         assert!(serde_yaml::from_str::<Registry>(&format!("{base}text: copied")).is_err());
+        // Blank Rust equivalents are not usable equivalents, whether alone or
+        // alongside a valid one; a reason-only record stays accepted.
+        for bad in [
+            "carry_across: [{legacy: L, rust: ['']}]",
+            "carry_across: [{legacy: L, rust: ['  ']}]",
+            "carry_across: [{legacy: L, rust: [x, ' ']}]",
+        ] {
+            let r: Registry = serde_yaml::from_str(&format!("{base}{bad}")).unwrap();
+            assert!(r.validate().is_err(), "{bad}");
+        }
+        let ok_rust: Registry =
+            serde_yaml::from_str(&format!("{base}carry_across: [{{legacy: L, rust: [x]}}]"))
+                .unwrap();
+        ok_rust.validate().unwrap();
+        let ok_reason: Registry = serde_yaml::from_str(&format!(
+            "{base}carry_across: [{{legacy: L, not_applicable: because}}]"
+        ))
+        .unwrap();
+        ok_reason.validate().unwrap();
+    }
+    #[test]
+    fn unsafe_library_call_tags_only_gets() {
+        let r = bundled();
+        let finding = |id: &str, message: &str| {
+            serde_json::from_value::<crate::model::Finding>(json!({"id":id,"tool":"clang-tidy-19","rule_id":"safety-unsafe-library-call","file":"a.c","line":1,"column":1,"severity":"warning","message":message,"build_variant":"V","outcome":"DIAGNOSTIC","native_references":[]})).unwrap()
+        };
+        let mut run: Run = serde_json::from_value(json!({"schema_version":1,"id":"RUN-1","operation":"scan","project":"p","status":"findings","complete":true,"completeness":{"total":0,"analyzed":0,"failed":0,"excluded":0,"unsupported":0,"build_variants":[]},"started_unix_ms":0,"completed_unix_ms":0,"inputs":{},"executions":[],"findings":[],"limitations":[],"git":null})).unwrap();
+        run.findings = vec![
+            finding(
+                "gets",
+                "call to gets requires project library-policy review",
+            ),
+            finding(
+                "longjmp",
+                "call to longjmp requires project library-policy review",
+            ),
+        ];
+        let carry = annotate(&r, &mut run);
+        assert_eq!(
+            run.findings[0].tags,
+            ["CERT-C:MSC24-C", "CWE-242"],
+            "gets keeps both tags"
+        );
+        assert!(
+            run.findings[1].tags.is_empty(),
+            "longjmp gets neither gets-only tag: {:?}",
+            run.findings[1].tags
+        );
+        // Both still carry across to Rust as unsafe-library calls.
+        let statuses: Vec<_> = carry["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["status"].as_str().unwrap())
+            .collect();
+        assert_eq!(statuses, ["mapped", "mapped"]);
+    }
+    #[test]
+    fn carry_inventory_excludes_trace_and_coverage_findings() {
+        let r = bundled();
+        let finding = |rule: &str, tool: &str| {
+            serde_json::from_value::<crate::model::Finding>(json!({"id":rule,"tool":tool,"rule_id":rule,"file":"a.c","line":1,"column":1,"severity":"warning","message":"m","build_variant":"V","outcome":"DIAGNOSTIC","native_references":[]})).unwrap()
+        };
+        let mut run: Run = serde_json::from_value(json!({"schema_version":1,"id":"RUN-1","operation":"trace","project":"p","status":"findings","complete":true,"completeness":{"total":0,"analyzed":0,"failed":0,"excluded":0,"unsupported":0,"build_variants":[]},"started_unix_ms":0,"completed_unix_ms":0,"inputs":{},"executions":[],"findings":[],"limitations":[],"git":null})).unwrap();
+        run.findings = vec![
+            finding("trace-abc", "safety-trace"),
+            finding("coverage-gap-regions", "llvm-cov-19"),
+            finding("clang-analyzer-core.NullDereference", "clang-tidy-19"),
+            finding("clippy::unwrap_used", "clippy"),
+        ];
+        let carry = annotate(&r, &mut run);
+        let rules: Vec<_> = carry["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["rule_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(rules, ["clang-analyzer-core.NullDereference"]);
+    }
+    #[test]
+    fn guideline_registry_under_evidence_dir_is_rejected_on_load() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join(".safety/runs");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("registry.yaml"),
+            "scheme: X\ntitle: t\nsource: s\nlicence: l\ninventory_complete: false\nreview: {reviewed_by: r, timestamp: t, basis: b}\nguidelines: [{id: A, summary: s, coverage: manual}]\n",
+        )
+        .unwrap();
+        let mut c = Config::new("x".into());
+        c.coding.guideline_registries =
+            vec![std::path::PathBuf::from(".safety/runs/registry.yaml")];
+        let error = load(t.path(), &c).unwrap_err().to_string();
+        assert!(error.contains("evidence"), "{error}");
     }
     #[test]
     fn legacy_misra_findings_follow_to_rust() {
@@ -438,6 +600,18 @@ mod tests {
             .map(|e| e["status"].as_str().unwrap())
             .collect();
         assert_eq!(status, ["not_applicable", "mapped", "unmapped"]);
+        // Plain-char signedness carries to the portable-alias rule, not the
+        // general C-compatible-types rule.
+        let char_entry = carry["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["rule_id"] == "port-hazard-char-signedness")
+            .unwrap();
+        assert_eq!(
+            char_entry["carry_across"][0]["rust"],
+            serde_json::json!(["ANSSI-RUST:FFI-PFTYPE"])
+        );
         assert!(
             run.findings[3]
                 .tags

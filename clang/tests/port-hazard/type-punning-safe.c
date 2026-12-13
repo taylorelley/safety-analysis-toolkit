@@ -1,9 +1,9 @@
 // CHECKS: port-hazard-type-punning
 #include <stdint.h>
 #include <stdlib.h>
-union same_size {
+union same_integer_class {
   uint32_t word;
-  float real;
+  int32_t signed_word;
 };
 union bytes_only {
   char text[8];
