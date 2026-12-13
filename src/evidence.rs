@@ -237,10 +237,31 @@ pub fn finish(root: &Path, c: &Config, dir: &Path, mut run: Run) -> Result<Run> 
             "traceability-gap"
         } else if finding.tool == "llvm-cov-19" {
             "structural-coverage"
+        } else if finding.rule_id.starts_with("port-hazard-") {
+            "port-hazard"
         } else {
             "static-diagnostic"
         }
         .into();
+    }
+    // Guideline tags and carry-across. A registry that fails validation
+    // leaves the run incomplete rather than silently untagged.
+    match crate::guidelines::load(root, c) {
+        Ok(registries) => {
+            let carry = crate::guidelines::annotate(&registries, &mut run);
+            if carry["findings"].as_array().is_some_and(|f| !f.is_empty()) {
+                write_new(
+                    &dir.join("guideline-carry.json"),
+                    &serde_json::to_vec_pretty(&carry)?,
+                )?;
+            }
+        }
+        Err(e) => {
+            run.status = Status::Incomplete;
+            run.complete = false;
+            run.limitations
+                .push(format!("Guideline registry invalid: {e:#}"));
+        }
     }
     run.completed_unix_ms = now();
     write_new(

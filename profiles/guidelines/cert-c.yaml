@@ -1,0 +1,21 @@
+# SEI CERT C Coding Standard. Rule and recommendation identifiers only, with
+# original short summaries. Mappings are the implementation author's reading
+# and are marked verify until checked against the published standard.
+scheme: CERT-C
+title: SEI CERT C Coding Standard
+source: "https://wiki.sei.cmu.edu/confluence/display/c (2016 edition and wiki)"
+licence: "Identifiers cited for reference; no standard text reproduced"
+inventory_complete: false
+review: {reviewed_by: "Implementation author (AI-assisted); independent review pending", timestamp: "2026-12-13", basis: "Author reading of each check's behaviour against the CERT rule; check behaviour verified by the cited known-answer fixtures"}
+guidelines:
+  - {id: MSC24-C, summary: "Avoid deprecated or obsolescent library functions", coverage: partial, checks: [safety-unsafe-library-call], limitations: ["gets only; other obsolescent functions are not reported"], test_evidence: [clang/tests/policies.py], verify: true}
+  - {id: EXP34-C, summary: "Do not dereference null pointers", coverage: partial, checks: [clang-analyzer-core.NullDereference], limitations: ["Paths the analyzer explores within one translation unit"], test_evidence: [clang/tests/misra/dir-4-1.c], verify: true}
+  - {id: INT33-C, summary: "Division and remainder must not divide by zero", coverage: partial, checks: [clang-analyzer-core.DivideZero], limitations: ["Paths the analyzer explores within one translation unit"], test_evidence: [clang/tests/misra/dir-4-1.c], verify: true}
+  - {id: EXP33-C, summary: "Do not read uninitialised memory", coverage: partial, checks: [clang-analyzer-core.uninitialized.*, clang-analyzer-core.UndefinedBinaryOperatorResult], limitations: ["Paths the analyzer explores within one translation unit"], test_evidence: [clang/tests/misra/rule-9-1.c], verify: true}
+  - {id: DCL30-C, summary: "Objects must not outlive their storage", coverage: partial, checks: [clang-analyzer-core.StackAddressEscape], limitations: ["Stack address escapes only"], test_evidence: [clang/tests/misra/rule-18-6-analyzer.c], verify: true}
+  - {id: INT34-C, summary: "Shift amounts must be in range", coverage: partial, checks: [clang-analyzer-core.BitwiseShift], limitations: ["Paths the analyzer explores within one translation unit"], test_evidence: [clang/tests/misra/rule-12-2-runtime.c], verify: true}
+  - {id: FLP30-C, summary: "Do not use floating-point loop counters", coverage: partial, checks: [clang-analyzer-security.FloatLoopCounter], limitations: ["for loops the analyzer recognises"], test_evidence: [clang/tests/misra/rule-14-1-analyzer.c], verify: true}
+  - {id: STR34-C, summary: "Convert characters to unsigned char before widening", coverage: partial, checks: [port-hazard-char-signedness], limitations: ["Plain char only; signed char widening is not reported"], test_evidence: [clang/tests/port-hazard/char-signedness-unsafe.c], verify: true}
+  - {id: STR37-C, summary: "Character-handling function arguments must be representable as unsigned char", coverage: partial, checks: [port-hazard-char-signedness], limitations: ["Plain char arguments only; int arguments holding negative values are not reported"], test_evidence: [clang/tests/port-hazard/char-signedness-unsafe.c], verify: true}
+  - {id: INT36-C, summary: "Pointer and integer conversions need care", coverage: partial, checks: [port-hazard-integer-model], limitations: ["Pointer to narrower integer and pointer to long only; integer to pointer is not reported"], test_evidence: [clang/tests/port-hazard/integer-model-unsafe.c], verify: true}
+  - {id: EXP39-C, summary: "Do not access an object through an incompatible type", coverage: partial, checks: [port-hazard-type-punning], limitations: ["Casts between pointers to scalars of different sizes only; same-size incompatible types are not reported"], test_evidence: [clang/tests/port-hazard/type-punning-unsafe.c], verify: true}

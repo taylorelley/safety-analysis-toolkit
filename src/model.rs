@@ -48,6 +48,11 @@ pub struct Finding {
     pub related_findings: Vec<String>,
     #[serde(default)]
     pub human_disposition_ref: Option<String>,
+    /// Guideline identifiers from reviewed registry mappings, for example
+    /// `CWE-476` or `SCRC:gui_7y0GAMmtMhch`. A tag does not establish
+    /// compliance or non-compliance with the guideline.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub id: String,
     pub tool: String,
     pub rule_id: String,

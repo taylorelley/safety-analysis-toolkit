@@ -86,7 +86,8 @@ coding:
   c: MISRA-C:2012
 ```
 
-`scan` then enables `safety-*` and `misra-c2012-*` alongside the analyzer
+`scan` then enables `safety-*`, `port-hazard-*` (see
+[port hazards](port-hazards.md)) and `misra-c2012-*` alongside the analyzer
 checks. Findings carry the check name as `rule_id`; the GEP/GCS draft links them
 to guidelines through `automated_checks` and records whether every mapped check
 ran on a complete scan. The scan stays `incomplete` while a MISRA edition is
@@ -132,3 +133,44 @@ deviation summaries. GCS includes per-edition inventory size and coverage counts
 GCS never derives compliance from analyzer silence. Actual check selection and
 translation-unit completeness determine whether an execution is recorded as
 performed; manual work and partial mappings remain outstanding.
+
+## Other editions and mappings
+
+Further editions and cross-standard mappings are guideline registries (see
+[guideline registries](guidelines.md)), so each can be reviewed and supplied
+as data.
+
+### MISRA C:2025
+
+Not bundled: the inventory needs a licensed copy. A project supplies it as a
+`MISRA-C:2025` guideline registry (template in
+`examples/guideline-registries/misra-c-2025.yaml`) that maps each guideline to
+the existing `misra-c2012-*` checks where they still fit and states in
+`limitations` where the 2025 edition differs from the 2012 check. New or
+changed rules need new checks with known-answer fixtures before any partial
+mapping is recorded.
+
+### MISRA C++:2023
+
+`profiles/misra-cpp-2023.yaml` still holds an empty, explicitly incomplete
+inventory; the identifiers must come from a licensed copy. Port-hazard,
+original policy and Clang analyzer checks run on C++ units meanwhile, and
+AUTOSAR C++14 identifiers can be supplied as their own registry.
+
+### SEI CERT C
+
+`profiles/guidelines/cert-c.yaml` maps 11 CERT C rules to existing analyzer,
+policy and port-hazard checks. Every mapping is marked `verify` until checked
+against the published standard. CERT C++ is not yet mapped.
+
+### CWE
+
+`profiles/guidelines/cwe.yaml` maps 14 CWE entries to existing checks so
+findings can be reported against security frameworks such as the CWE Top 25
+or NIST SSDF. MISRA-to-CWE mappings from MISRA's licensed addenda are not
+bundled.
+
+### ISO/IEC TS 17961 and ISO/IEC 24772
+
+Reporting views only, to be supplied as project registries guided by MISRA's
+published coverage addenda [verify licence terms]. None is bundled.

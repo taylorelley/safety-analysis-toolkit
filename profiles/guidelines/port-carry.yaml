@@ -1,0 +1,21 @@
+# How the toolkit's own C/C++ checks carry across a port to Rust. Original
+# readings by the implementation author; MISRA C guideline carry-across from
+# MISRA C:2025 Addendum 6 must come from the project's licensed copy through
+# coding.guideline_registries.
+scheme: SAFETY-PORT
+title: Toolkit check carry-across to Rust
+source: "Toolkit check definitions in clang/src (this repository)"
+licence: "Apache-2.0 (this repository)"
+inventory_complete: false
+review: {reviewed_by: "Implementation author (AI-assisted); independent review pending", timestamp: "2026-12-13", basis: "Author reading of each check against Rust language semantics"}
+carry_across:
+  - {legacy: "safety-prohibited-goto", legacy_checks: [safety-prohibited-goto], not_applicable: "Rust has no goto statement; labelled break and continue are structured"}
+  - {legacy: "safety-unsafe-library-call", legacy_checks: [safety-unsafe-library-call], rust: ["ANSSI-RUST:LANG-UNSAFE", unsafe_code], note: "gets and longjmp are reachable from Rust only through extern declarations used in unsafe code; longjmp across Rust frames is undefined behaviour", verify: true}
+  - {legacy: "safety-repeated-macro-parameter", legacy_checks: [safety-repeated-macro-parameter], rust: ["SCRC:gui_2jjWUoF1teOY"], note: "A macro_rules! metavariable used twice also evaluates its expression twice", verify: true}
+  - {legacy: "port-hazard-char-signedness", legacy_checks: [port-hazard-char-signedness], rust: ["ANSSI-RUST:FFI-CTYPE"], note: "u8 and i8 are explicit in Rust; core::ffi::c_char still follows the target at FFI boundaries", verify: true}
+  - {legacy: "port-hazard-type-punning", legacy_checks: [port-hazard-type-punning], rust: ["SCRC:gui_0cuTYG8RVYjg", "SCRC:gui_HDnAZ7EZ4z6G"], note: "Use from_be_bytes and to_be_bytes; union reads and pointer casts need unsafe review", verify: true}
+  - {legacy: "port-hazard-raw-record-io", legacy_checks: [port-hazard-raw-record-io], rust: ["SCRC:gui_HDnAZ7EZ4z6G", "clippy::ptr_as_ptr"], note: "Serialise fields with an explicit byte order instead of writing repr(C) structures as bytes", verify: true}
+  - {legacy: "port-hazard-bit-field", legacy_checks: [port-hazard-bit-field], not_applicable: "Rust has no bit-fields; explicit masks define the layout", note: "Bit-field crates generate their own layout and need review", verify: true}
+  - {legacy: "port-hazard-long-double", legacy_checks: [port-hazard-long-double], not_applicable: "Rust has no long double type; f64 is IEEE binary64 on every target", note: "C interfaces that pass long double need an FFI review because core::ffi has no equivalent type", verify: true}
+  - {legacy: "port-hazard-packing", legacy_checks: [port-hazard-packing], rust: ["ANSSI-RUST:FFI-CTYPE"], note: "repr(C, packed) states layout explicitly; references to packed fields are rejected by rustc", verify: true}
+  - {legacy: "port-hazard-integer-model", legacy_checks: [port-hazard-integer-model], rust: ["SCRC:gui_ADHABsmK9FXz", "clippy::as_conversions"], note: "Rust integer widths are fixed; usize and isize follow the pointer width and as casts can truncate", verify: true}

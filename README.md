@@ -3,12 +3,19 @@
 A local Rust CLI and MCP server for C/C++ static analysis, scoped formal
 verification, AST traceability, LLVM source/MC/DC coverage and reproducible evidence.
 It uses Clang/LLVM 19.1 (19.1.0 or later), Frama-C Eva/WP and ESBMC rather than new analysis engines.
-The out-of-tree Clang-Tidy module implements three original policy checks and
+The out-of-tree Clang-Tidy module implements three original policy checks, nine
+AIX-to-Linux [port-hazard checks](docs/port-hazards.md) and
 148 MISRA C:2012 guideline checks. **157 of 159 MISRA C:2012 guidelines have
 partial automated assessment; no mapping is independently reviewed and no
 compliance is claimed** (see [MISRA coverage](docs/misra-coverage.md)).
 
-The same engine serves humans and agents. Real Codex and Pi host workflows,
+Findings carry CWE, CERT C, Safety-Critical Rust Coding Guidelines and ANSSI
+secure Rust guide tags from reviewed [guideline registries](docs/guidelines.md),
+and C/C++ findings are followed to their Rust equivalents for ports.
+
+The same engine serves humans and agents. The engine is also a Rust library
+(`safety::api`), so other front ends such as FVA can call scan, trace and prove
+directly. Real Codex and Pi host workflows,
 native integrations, packaging and offline reference validation are recorded in
 [validation](docs/validation.md). See [capability boundaries](docs/development-status.md).
 

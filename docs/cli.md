@@ -13,10 +13,11 @@ This snapshot supports these operations:
 | `scan` | `[DIR] --format json/markdown/sarif` | Clang analysis and evidence |
 | `runs` | `[DIR] [--run ID]` | List records or inspect verified record |
 | `report` | `[DIR] [--run ID] --format json/markdown/sarif` | Verify and export evidence |
+| `guidelines` | `--path DIR` | Bundled and project guideline registries with coverage counts; see [guideline registries](guidelines.md) |
 
 `scan --profile misra-c-2012` and `misra-cpp-2023` record selected editions,
 produce incomplete GEP/GCS drafts and explicitly remain incomplete. With the
-native module configured, `scan` runs the `misra-c2012-*` checks; their MISRA
+native module configured, `scan` runs the `safety-*`, `port-hazard-*` and `misra-c2012-*` checks; their MISRA
 C:2012 mappings are partial and not independently reviewed. `report` without `--run` consolidates persisted runs in
 Markdown or JSON, retaining integrity errors and separate scopes. SARIF requires
 one `--run`. See the formal reference for supported pinned engines and proof scope.

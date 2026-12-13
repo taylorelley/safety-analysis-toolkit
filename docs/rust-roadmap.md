@@ -203,6 +203,12 @@ pass.
 
 ### 6.3 Guideline registries
 
+Status: **partially implemented** as general guideline registries (see
+[guideline registries](guidelines.md)). The SCRC and ANSSI registries are
+bundled with Clippy mappings and a known-answer fixture; MISRA C:2025
+Addendum 6 carry-across is supported as a project-supplied registry. The
+plan below is kept for the remaining items.
+
 - Add `profiles/rust-guidelines.yaml` modelled on `profiles/misra-c-2012.yaml`:
   identifiers and classifications only, sourced from a licensed copy supplied
   by the user for MISRA's Rust applicability addendum (**verify** title and

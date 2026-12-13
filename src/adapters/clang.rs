@@ -68,11 +68,11 @@ pub fn scan(root: &Path, c: &Config) -> Result<Run> {
         evidence::write_new(
             &dir.join("module.json"),
             &serde_json::to_vec_pretty(
-                &serde_json::json!({"path":path,"sha256":hash,"checks":["safety-prohibited-goto","safety-unsafe-library-call","safety-repeated-macro-parameter","misra-c2012-*"],"misra_mapping":"partial; independent review pending"}),
+                &serde_json::json!({"path":path,"sha256":hash,"checks":["safety-prohibited-goto","safety-unsafe-library-call","safety-repeated-macro-parameter","port-hazard-*","misra-c2012-*"],"misra_mapping":"partial; independent review pending"}),
             )?,
         )?;
         run.limitations
-            .push("Original project-policy and MISRA C:2012 checks enabled; MISRA mappings are partial and await independent review".into());
+            .push("Original project-policy, AIX-to-Linux port-hazard and MISRA C:2012 checks enabled; MISRA mappings are partial and await independent review".into());
         Some(path)
     } else {
         None
@@ -98,7 +98,7 @@ pub fn scan(root: &Path, c: &Config) -> Result<Run> {
             u.file.display().to_string(),
         ];
         if let Some(path) = module {
-            args[1] = format!("--checks={CHECKS},safety-*,misra-c2012-*");
+            args[1] = format!("--checks={CHECKS},safety-*,port-hazard-*,misra-c2012-*");
             args.insert(0, format!("--load={}", path.display()));
         }
         let mut out = Analyzed::default();

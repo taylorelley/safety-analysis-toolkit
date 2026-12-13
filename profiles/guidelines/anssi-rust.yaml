@@ -1,0 +1,71 @@
+# ANSSI secure Rust guide (Programming rules to develop secure applications
+# with Rust). Rule and recommendation identifiers and titles from the English
+# edition, reused under the Licence Ouverte / Open Licence 2.0 with attribution.
+scheme: ANSSI-RUST
+title: ANSSI secure Rust guide
+source: "https://github.com/ANSSI-FR/rust-guide at 3f9e2e28095d0eeb35ed61e212a82be12fde4884 (2026-05-18), src/en"
+licence: "Licence Ouverte / Open Licence 2.0 (Etalab); identifiers and titles reused with attribution to ANSSI"
+inventory_complete: true
+review: {reviewed_by: "Implementation author (AI-assisted); independent review pending", timestamp: "2026-12-13", basis: "Author reading of each rule against Clippy and rustc lint documentation; lint behaviour verified by known-answer fixture"}
+guidelines:
+  - {id: DENV-STABLE, summary: "Use a stable compilation toolchain", category: rule, coverage: manual}
+  - {id: DENV-TIERS, summary: "Exclusive use of tier 1 of `rustc` for safety-critical software", category: rule, coverage: manual}
+  - {id: DENV-CARGO-LOCK, summary: "Track Cargo.lock in version control system", category: rule, coverage: manual}
+  - {id: DENV-CARGO-OPTS, summary: "Keep default values for critical variables in cargo profiles", category: rule, coverage: manual}
+  - {id: DENV-CARGO-ENVVARS, summary: "Keep default values for compiler environment variables when running cargo", category: rule, coverage: manual}
+  - {id: DENV-FORMAT, summary: "Use Rust formatter (rustfmt)", category: recommendation, coverage: manual}
+  - {id: DENV-LINTER, summary: "Use linter regularly", category: rule, coverage: manual}
+  - {id: DENV-AUTOFIX, summary: "Manually check automatic fixes", category: rule, coverage: manual}
+  - {id: LANG-ERRWRAP, summary: "Implement custom `Error` type wrapping all possible errors", category: recommendation, coverage: manual}
+  - {id: LANG-LIMIT-PANIC, summary: "Limit `panic` use", category: rule, coverage: partial, checks: ["clippy::panic", "clippy::unwrap_used", "clippy::expect_used", "clippy::unreachable", "clippy::todo", "clippy::unimplemented", "clippy::indexing_slicing"], limitations: ["Panics from arithmetic overflow, called functions and dependencies are not reported", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: LANG-LIMIT-PANIC-SRC, summary: "Limit use of `panic`-ing functions", category: rule, coverage: manual}
+  - {id: LANG-ARRINDEXING, summary: "Test properly array indexing or use the `get` method", category: rule, coverage: partial, checks: ["clippy::indexing_slicing"], limitations: ["Indexing proven in bounds by the compiler is not reported", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: LANG-ARITH, summary: "Use appropriate arithmetic operations regarding potential overflows", category: rule, coverage: partial, checks: ["clippy::arithmetic_side_effects"], limitations: ["Reports operations that may overflow; explicit wrapping or checked arithmetic is not required by the lint", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: LIBS-VETTING-DIRECT, summary: "Validation of Direct Third-Party Dependencies", category: rule, coverage: manual}
+  - {id: LIBS-VETTING-TRANSITIVE, summary: "Validation of Transitive Third-Party Dependencies", category: recommendation, coverage: manual}
+  - {id: LIBS-OUTDATED, summary: "Check for outdated dependencies (cargo-outdated)", category: rule, coverage: manual}
+  - {id: LIBS-AUDIT, summary: "Check for security vulnerability reports on dependencies (cargo-audit)", category: rule, coverage: manual}
+  - {id: LIBS-UNSAFE, summary: "Check for unsafe code in dependencies", category: recommendation, coverage: manual}
+  - {id: LANG-NAMING, summary: "Respect naming conventions", category: rule, coverage: partial, checks: ["clippy::enum_variant_names", "clippy::self_named_constructors"], limitations: ["Only the naming patterns these lints check; other naming conventions need review", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: LANG-SYNC-TRAITS, summary: "Justify `Send` and `Sync` implementation", category: rule, coverage: manual}
+  - {id: LANG-CMP-INV, summary: "Respect the invariants of standard comparison traits", category: rule, coverage: manual}
+  - {id: LANG-CMP-DEFAULTS, summary: "Use the default method implementation of standard comparison traits", category: recommendation, coverage: manual}
+  - {id: LANG-CMP-DERIVE, summary: "Derive comparison traits when possible", category: recommendation, coverage: manual}
+  - {id: LANG-DROP, summary: "Justify `Drop` implementation", category: rule, coverage: manual}
+  - {id: LANG-DROP-NO-PANIC, summary: "Do not panic in `Drop` implementation", category: rule, coverage: manual}
+  - {id: LANG-DROP-NO-CYCLE, summary: "Do not allow cycles of reference-counted `Drop`", category: rule, coverage: manual}
+  - {id: LANG-DROP-SEC, summary: "Do not rely only on `Drop` to ensure security", category: rule, coverage: manual}
+  - {id: MEM-MUT-REC-RC, summary: "Avoid cyclic reference counted pointers", category: rule, coverage: manual}
+  - {id: FFI-SAFEWRAPPING, summary: "Provide safe wrapping to foreign library", category: recommendation, coverage: manual}
+  - {id: FFI-CTYPE, summary: "Use only C-compatible types in FFI", category: rule, coverage: manual}
+  - {id: FFI-TCONS, summary: "Use consistent types at FFI boundaries", category: rule, coverage: manual}
+  - {id: FFI-AUTOMATE, summary: "Use automatic binding generator tools", category: recommendation, coverage: manual}
+  - {id: FFI-PFTYPE, summary: "Use portable aliases `c_` when binding to platform-dependent types", category: rule, coverage: manual}
+  - {id: FFI-CKNONROBUST, summary: "Do not use unchecked non-robust foreign values", category: rule, coverage: manual}
+  - {id: FFI-CKINRUST, summary: "Check foreign values in Rust", category: recommendation, coverage: manual}
+  - {id: FFI-CK-PTR-VALID, summary: "Check foreign pointers", category: rule, coverage: manual}
+  - {id: FFI-INPUT-PTR, summary: "Use raw pointer to encode pointers coming from the external language", category: recommendation, coverage: manual}
+  - {id: FFI-CK-INPUT-REF-VALID, summary: "Do not use unchecked foreign references", category: rule, coverage: manual}
+  - {id: FFI-MARKEDFUNPTR, summary: "Mark function pointer types in FFI as `extern` and `unsafe`", category: rule, coverage: manual}
+  - {id: FFI-CKFUNPTR, summary: "Check foreign function pointers", category: rule, coverage: manual}
+  - {id: FFI-NOENUM, summary: "Do not use incoming Rust `enum` at FFI boundary", category: rule, coverage: manual}
+  - {id: FFI-R-OPAQUE, summary: "Use dedicated Rust types for foreign opaque types", category: recommendation, coverage: manual}
+  - {id: FFI-C-OPAQUE, summary: "Use incomplete C/C++ `struct` pointers to make type opaque", category: recommendation, coverage: manual}
+  - {id: FFI-CK-REF-MODEL, summary: "Preservation of Rust’s memory model when transferring indirections at its boundary", category: rule, coverage: manual}
+  - {id: FFI-MEM-NODROP, summary: "Do not use types that implement `Drop` at FFI boundary", category: rule, coverage: manual}
+  - {id: FFI-MEM-OWNER, summary: "Ensure clear data ownership in FFI", category: rule, coverage: manual}
+  - {id: FFI-MEM-WRAPPING, summary: "Wrap foreign data in memory releasing wrapper", category: recommendation, coverage: manual}
+  - {id: FFI-NOPANIC, summary: "Handle `panic!` correctly in FFI", category: recommendation, coverage: manual}
+  - {id: FFI-CAPI, summary: "Expose dedicated C-compatible API only", category: rule, coverage: manual}
+  - {id: UNSAFE-NOUB, summary: "No Undefined Behavior", category: rule, coverage: manual}
+  - {id: LANG-UNSAFE, summary: "Don't use unsafe blocks", category: rule, coverage: partial, checks: ["unsafe_code"], limitations: ["Reports unsafe blocks, functions and implementations; justified exceptions need review", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: LANG-UNSAFE-ENCP, summary: "Encapsulation of unsafe features", category: rule, coverage: manual}
+  - {id: MEM-NO-LEAK, summary: "No memory leak", category: rule, coverage: manual}
+  - {id: MEM-FORGET, summary: "Do not use `mem::forget`", category: rule, coverage: partial, checks: ["clippy::mem_forget"], limitations: ["Reports mem::forget of types with Drop; other leaks are outside the lint", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: MEM-FORGET-LINT, summary: "Use clippy lint to detect use of `mem::forget`", category: recommendation, coverage: partial, checks: ["clippy::mem_forget"], limitations: ["The lint must be enabled in the project configuration to have effect", "Mapping unreviewed by an independent qualified reviewer"], test_evidence: [tests/fixtures/rust-guidelines/src/lib.rs], verify: true}
+  - {id: MEM-LEAK, summary: "Do not use `leak` function", category: rule, coverage: manual}
+  - {id: MEM-MANUALLYDROP, summary: "Do release value wrapped in `ManuallyDrop`", category: rule, coverage: manual}
+  - {id: MEM-NORAWPOINTER, summary: "Do no convert smart pointer into raw pointer in Rust without `unsafe`", category: rule, coverage: manual}
+  - {id: MEM-INTOFROMRAWALWAYS, summary: "Always call `from_raw` on `into_raw`ed value", category: rule, coverage: manual}
+  - {id: MEM-INTOFROMRAWONLY, summary: "Call `from_raw` only on `into_raw`ed value", category: rule, coverage: manual}
+  - {id: MEM-UNINIT, summary: "Do not use uninitialized memory", category: rule, coverage: manual}

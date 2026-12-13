@@ -1,0 +1,23 @@
+# Template: MISRA C:2025 guideline registry. Fill from your own licensed copy.
+# Record identifiers, your own short summaries and check mappings only; never
+# copy guideline headlines or text. List the file under
+# coding.guideline_registries in safety.yaml.
+scheme: "MISRA-C:2025"
+title: MISRA C:2025
+source: "MISRA C:2025, user-supplied licensed copy"
+licence: "Licensed to <organisation>; identifiers only"
+inventory_complete: false
+review:
+  reviewed_by: "<reviewer>"
+  timestamp: "<YYYY-MM-DD>"
+  basis: "<how the mapping was checked against the licensed text>"
+guidelines: []
+# Record shape:
+#  - id: "Rule 15.1"
+#    summary: "<own words>"
+#    category: required
+#    coverage: partial            # partial | manual | not_implemented | not_applicable
+#    checks: [misra-c2012-rule-15-1]
+#    limitations: ["<what the 2012-edition check does not cover in this edition>"]
+#    test_evidence: [<project path to a known-answer fixture>]
+#    verify: true

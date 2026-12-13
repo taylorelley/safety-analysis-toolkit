@@ -468,6 +468,67 @@ fn real_custom_module() {
     );
 }
 #[test]
+#[ignore = "requires real LLVM module and SAFETY_TEST_MODULE absolute path"]
+fn real_port_hazard_scan() {
+    let t = fixture(false);
+    let module = std::env::var("SAFETY_TEST_MODULE").expect("set SAFETY_TEST_MODULE");
+    let tidy = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|p| p.join("clang-tidy-19"))
+        .find(|p| p.is_file())
+        .unwrap()
+        .canonicalize()
+        .unwrap();
+    let config = serde_json::json!({"version":1,"project":{"name":"port"},"build":{"compile_commands":"compile_commands.json"},"tools":{"clang_module":module,"allowlist":[tidy,module]}});
+    fs::write(t.path().join("safety.yaml"), config.to_string()).unwrap();
+    fs::write(
+        t.path().join("unsafe.c"),
+        "#ifdef _AIX\n#endif\nlong double scale(double x) { return x * 2; }\n",
+    )
+    .unwrap();
+    let out = bin().arg("scan").arg(t.path()).output().unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let r: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let hazards: Vec<_> = r["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["category"] == "port-hazard")
+        .collect();
+    let count = |id: &str| hazards.iter().filter(|f| f["rule_id"] == id).count();
+    // One of each in each of the two compilation variants, with source ranges.
+    assert_eq!(count("port-hazard-platform-conditional"), 2);
+    assert_eq!(count("port-hazard-long-double"), 2);
+    assert!(hazards.iter().all(|f| f["line"].as_u64().unwrap() >= 1
+        && f["column"].as_u64().unwrap() >= 1
+        && f["file"] == "unsafe.c"));
+    let long_double = hazards
+        .iter()
+        .find(|f| f["rule_id"] == "port-hazard-long-double")
+        .unwrap();
+    assert_eq!(long_double["line"], 3);
+    assert_eq!(long_double["tags"], serde_json::json!(["CWE-1339"]));
+    // Every C finding is followed to Rust or recorded as unmapped.
+    let run = t
+        .path()
+        .join(".safety/runs")
+        .join(r["id"].as_str().unwrap());
+    let carry: serde_json::Value =
+        serde_json::from_slice(&fs::read(run.join("guideline-carry.json")).unwrap()).unwrap();
+    let statuses: Vec<_> = carry["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["rule_id"] == "port-hazard-long-double")
+        .map(|e| e["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses, ["not_applicable", "not_applicable"]);
+}
+#[test]
 #[ignore = "requires real safety-source-index on PATH"]
 fn real_ast_trace() {
     let t = fixture(true);

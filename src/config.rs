@@ -50,6 +50,10 @@ pub struct Assurance {
 pub struct Coding {
     #[serde(default)]
     pub registries: Vec<PathBuf>,
+    /// Project-supplied guideline registries (for example MISRA C:2025 or
+    /// MISRA C:2025 Addendum 6 from a licensed copy); see docs/guidelines.md.
+    #[serde(default)]
+    pub guideline_registries: Vec<PathBuf>,
     #[serde(default)]
     pub deviations: Option<PathBuf>,
     #[serde(default)]
@@ -195,6 +199,7 @@ impl Config {
             .coding
             .registries
             .iter()
+            .chain(self.coding.guideline_registries.iter())
             .chain(self.coding.deviations.iter())
             .chain(self.coding.recategorization.iter())
         {
